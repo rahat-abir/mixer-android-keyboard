@@ -21,7 +21,9 @@ class ClipHistory(private val context: Context) {
     var paused = false // true while typing in a password field
 
     private val cm = context.getSystemService(ClipboardManager::class.java)
-    private val listener = ClipboardManager.OnPrimaryClipChangedListener { capture() }
+    private val listener = ClipboardManager.OnPrimaryClipChangedListener {
+        try { capture() } catch (t: Throwable) { android.util.Log.e("Mixer", "clipboard capture", t) }
+    }
 
     fun start(unlocked: Boolean) {
         if (!unlocked) return

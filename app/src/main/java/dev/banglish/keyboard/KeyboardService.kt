@@ -57,6 +57,8 @@ class KeyboardService : InputMethodService(),
     private lateinit var content: FrameLayout
     private lateinit var kv: KeyboardView
     private lateinit var overlay: View
+    private lateinit var inlineScroll: android.widget.HorizontalScrollView
+    private lateinit var inlineRow: LinearLayout
     private var emojiView: EmojiView? = null
     private var clipView: ClipboardView? = null
     private var bottomInset = 0
@@ -92,13 +94,24 @@ class KeyboardService : InputMethodService(),
         super.onCreate()
         prefs = Prefs(this)
         workerThread = HandlerThread("banglish-suggest").also { it.start() }
-        worker = Handler(workerThread.looper)
+        // Every background task is wrapped: one bad word list or file can't stop suggestions
+        // or take the keyboard process down.
+        worker = object : Handler(workerThread.looper) {
+            override fun dispatchMessage(msg: android.os.Message) {
+                try { super.dispatchMessage(msg) } catch (t: Throwable) { android.util.Log.e("Mixer", "background error", t) }
+            }
+        }
         clipHistory = ClipHistory(this)
         vibrator = getSystemService(Vibrator::class.java)
         audio = getSystemService(AudioManager::class.java)
         val unlocked = prefs.isUnlocked()
-        worker.post { Engines.load(this, unlocked) }
-        worker.post { EmojiData.load(this) }
+        // A crash here would kill the keyboard and Android would quietly fall back to another
+        // one ("sometimes doesn't come up"), so background work can never take the process down.
+        workerThread.uncaughtExceptionHandler = Thread.UncaughtExceptionHandler { _, e ->
+            android.util.Log.e("Mixer", "background error", e)
+        }
+        worker.post { safely { Engines.load(this, unlocked) } }
+        worker.post { safely { EmojiData.load(this) } }
         clipHistory.start(unlocked)
     }
 
@@ -109,8 +122,16 @@ class KeyboardService : InputMethodService(),
         super.onDestroy()
     }
 
+    private inline fun safely(block: () -> Unit) {
+        try { block() } catch (t: Throwable) { android.util.Log.e("Mixer", "background error", t) }
+    }
+
     // Never take over the whole screen in landscape: the app stays visible above the keys.
     override fun onEvaluateFullscreenMode(): Boolean = false
+
+    // Android hides third-party keyboards whenever it thinks a hardware keyboard is attached
+    // (Bluetooth watches, remotes, controllers and DeX can look like one). Always show.
+    override fun onEvaluateInputViewShown(): Boolean = true
 
     override fun onCreateInputView(): View {
         theme = Theme.resolve(this, prefs.theme)
@@ -124,6 +145,15 @@ class KeyboardService : InputMethodService(),
         // It is excluded from the touchable region in onComputeInsets.
         val headroom = View(this)
         column.addView(headroom, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36)))
+        // Password-manager suggestions (inline autofill) sit above the strip when there are any.
+        inlineRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(dp(6), 0, dp(6), 0) }
+        inlineScroll = android.widget.HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            visibility = View.GONE
+            addView(inlineRow, ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        // Fixed height: autofill chips ask for "as tall as possible" and would fill the screen.
+        column.addView(inlineScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)))
         column.addView(strip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)))
         column.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         overlay = object : View(this) {
@@ -156,7 +186,8 @@ class KeyboardService : InputMethodService(),
 
     private fun applyTheme() {
         val r = root ?: return
-        column.getChildAt(1).setBackgroundColor(theme.background)
+        inlineScroll.setBackgroundColor(theme.background)
+        strip.setBackgroundColor(theme.background)
         content.setBackgroundColor(theme.background)
         content.setPadding(0, 0, 0, bottomInset)
         strip.theme = theme
@@ -171,7 +202,11 @@ class KeyboardService : InputMethodService(),
         val r = root ?: return
         if (!r.isShown) return
         val loc = IntArray(2)
-        (if (strip.visibility == View.VISIBLE) strip else content).getLocationInWindow(loc)
+        (when {
+            inlineScroll.visibility == View.VISIBLE -> inlineScroll
+            strip.visibility == View.VISIBLE -> strip
+            else -> content
+        }).getLocationInWindow(loc)
         val top = loc[1]
         r.getLocationInWindow(loc)
         val bottom = loc[1] + r.height
@@ -210,10 +245,26 @@ class KeyboardService : InputMethodService(),
         kv.hGapPx = prefs.keyGapDp * density
         kv.vGapPx = prefs.rowGapDp * density
         kv.adaptiveTouch = prefs.adaptiveTouch
-        // All pages share the letters page's height (number row included when it is on).
+        var toolbarPx = dp(prefs.toolbarDp)
+        // Leave room to see what you're writing: the keyboard (toolbar + keys) may use at most
+        // 46% of the screen height in portrait and 55% in landscape; beyond that everything
+        // scales down together, so landscape gets shorter keys automatically.
+        val dm = resources.displayMetrics
+        val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val maxPx = (dm.heightPixels * (if (landscape) 0.55f else 0.46f)).toInt()
+        val numberRows = 1 // symbol pages always have their digit row
+        val natural = toolbarPx + 4 * (kv.rowHeightPx + kv.vGapPx.toInt()) + numberRows * (kv.numberRowHeightPx + kv.vGapPx.toInt())
+        if (natural > maxPx && natural > 0) {
+            val f = maxPx.toFloat() / natural
+            kv.rowHeightPx = (kv.rowHeightPx * f).toInt()
+            kv.numberRowHeightPx = (kv.numberRowHeightPx * f).toInt()
+            kv.vGapPx *= f
+            toolbarPx = (toolbarPx * f).toInt()
+        }
+        // All pages share one height (the symbol pages always have a digit row).
         val pitch = kv.rowHeightPx + kv.vGapPx.toInt()
-        kv.minHeightPx = 4 * pitch + if (prefs.numberRow) kv.numberRowHeightPx + kv.vGapPx.toInt() else 0
-        strip.layoutParams = strip.layoutParams.apply { height = dp(prefs.toolbarDp) }
+        kv.minHeightPx = 4 * pitch + kv.numberRowHeightPx + kv.vGapPx.toInt()
+        strip.layoutParams = strip.layoutParams.apply { height = toolbarPx }
         kv.glideEnabled = glideAllowed()
         kv.showPreviews = prefs.showPopups
         kv.spaceLabel = spaceLabel()
@@ -231,8 +282,50 @@ class KeyboardService : InputMethodService(),
         updateLetterPrior()
     }
 
+    // ------------------------------------------------------------ inline autofill (Android 11+)
+
+    /**
+     * Ask password managers to show their suggestions inside the keyboard, like Samsung Keyboard
+     * and Gboard do. Otherwise Samsung Pass pops up its own window, which takes focus from the
+     * app and makes Android cancel the keyboard ("sometimes doesn't come up").
+     */
+    override fun onCreateInlineSuggestionsRequest(uiExtras: android.os.Bundle): android.view.inputmethod.InlineSuggestionsRequest? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        val style = androidx.autofill.inline.v1.InlineSuggestionUi.newStyleBuilder().build()
+        val styles = androidx.autofill.inline.UiVersions.newStylesBuilder().addStyle(style).build()
+        val maxW = resources.displayMetrics.widthPixels
+        val spec = android.widget.inline.InlinePresentationSpec.Builder(
+            android.util.Size(dp(80), dp(36)), android.util.Size(maxW, dp(40)),
+        ).setStyle(styles).build()
+        return android.view.inputmethod.InlineSuggestionsRequest.Builder(listOf(spec))
+            .setMaxSuggestionCount(6)
+            .build()
+    }
+
+    override fun onInlineSuggestionsResponse(response: android.view.inputmethod.InlineSuggestionsResponse): Boolean {
+        if (Build.VERSION.SDK_INT < 30 || !::inlineRow.isInitialized) return false
+        val items = response.inlineSuggestions
+        inlineRow.removeAllViews()
+        if (items.isEmpty()) { inlineScroll.visibility = View.GONE; return true }
+        val views = arrayOfNulls<View>(items.size)
+        var pending = items.size
+        items.forEachIndexed { i, s ->
+            s.inflate(this, android.util.Size(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)), mainExecutor) { v ->
+                views[i] = v
+                if (--pending == 0) {
+                    inlineRow.removeAllViews()
+                    for (view in views) if (view != null) inlineRow.addView(view, LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)).apply { marginEnd = dp(6); gravity = android.view.Gravity.CENTER_VERTICAL })
+                    inlineScroll.visibility = if (inlineRow.childCount > 0) View.VISIBLE else View.GONE
+                }
+            }
+        }
+        return true
+    }
+
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        if (::inlineRow.isInitialized) { inlineRow.removeAllViews(); inlineScroll.visibility = View.GONE }
         if (::kv.isInitialized) kv.cancelAll()
         currentInputConnection?.finishComposingText()
         resetComposingState()
@@ -304,6 +397,10 @@ class KeyboardService : InputMethodService(),
             Codes.ALPHA -> { kv.keyboard = Layouts.qwerty(prefs.numberRow, emailField, urlField); kv.relayout(); updateShift() }
             Codes.EMOJI -> showEmoji()
             Codes.LANG -> toggleLanguage()
+            Codes.SWITCH_IME -> {
+                if (composing.isNotEmpty()) commitComposing(useAuto = true)
+                getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
+            }
             else -> if (text.isNotEmpty()) handleText(text)
         }
         updateLetterPrior()
@@ -342,7 +439,7 @@ class KeyboardService : InputMethodService(),
                 "a" -> { selectAll(); return true }
             }
         }
-        if (key.code == Codes.LANG) {
+        if (key.code == Codes.LANG || key.code == Codes.SWITCH_IME) {
             getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
             return true
         }
@@ -572,9 +669,9 @@ class KeyboardService : InputMethodService(),
         val noEnterAction = ((ei?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
         if (!noEnterAction && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) {
             ic.performEditorAction(action)
-        } else if (multiLine) {
-            ic.commitText("\n", 1)
         } else {
+            // A real Enter key event (not a typed "\n"), like Samsung and AOSP keyboards: chat
+            // apps with "Enter is send" turned on send on it, others insert a new line.
             sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
         }
         showIdleStrip()

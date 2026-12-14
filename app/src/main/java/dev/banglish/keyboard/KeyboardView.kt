@@ -182,7 +182,7 @@ class KeyboardView(context: Context, private val listener: Listener) : View(cont
             Codes.SHIFT -> icons.shift(c, cx, cy, s, shiftState)
             Codes.DELETE -> icons.delete(c, cx, cy, s)
             Codes.EMOJI -> icons.emoji(c, cx, cy, s)
-            Codes.LANG -> icons.globe(c, cx, cy, s)
+            Codes.LANG, Codes.SWITCH_IME -> icons.globe(c, cx, cy, s)
             Codes.ENTER -> when (enterAction) {
                 2 -> icons.search(c, cx, cy, s)
                 1, 3, 4, 5, 6 -> {

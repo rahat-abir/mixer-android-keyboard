@@ -29,10 +29,12 @@ class ClipboardView(context: Context, private val history: ClipHistory, private 
 
     private val density = resources.displayMetrics.density
     private val headerH = 42f * density
-    private val rowH = 64f * density
+    private val rowH = 76f * density
     private val pad = 12f * density
-    private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 15f * density }
-    private val headPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 15f * density }
+    // Not `apply { textSize = 18f * density }`: inside apply, `density` would be TextPaint's own
+    // density field (1.0), giving 18 px instead of 18 dp.
+    private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).also { it.textSize = 18f * density }
+    private val headPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 17f * density }
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
     private val icons = Icons()
     private var scroll = 0f

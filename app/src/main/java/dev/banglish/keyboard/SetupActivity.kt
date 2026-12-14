@@ -41,12 +41,27 @@ class SetupActivity : Activity() {
             setPadding(dp(20), dp(28), dp(20), dp(40))
         }
         scroll.addView(col)
-        scroll.setOnApplyWindowInsetsListener { v, insets ->
-            @Suppress("DEPRECATION")
-            v.setPadding(0, insets.systemWindowInsetTop, 0, insets.systemWindowInsetBottom)
+        // Android 15 draws apps edge to edge and no longer shrinks them for the keyboard, so the
+        // scroll view is given a bottom margin equal to the keyboard (or nav bar). Being smaller,
+        // it then scrolls the focused box above the keys by itself.
+        val frame = android.widget.FrameLayout(this)
+        frame.addView(scroll, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        frame.setOnApplyWindowInsetsListener { _, insets ->
+            val top: Int; val bottom: Int
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
+                top = bars.top
+                bottom = maxOf(bars.bottom, insets.getInsets(android.view.WindowInsets.Type.ime()).bottom)
+            } else {
+                @Suppress("DEPRECATION") run { top = insets.systemWindowInsetTop; bottom = insets.systemWindowInsetBottom }
+            }
+            scroll.setPadding(0, top, 0, 0)
+            (scroll.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin = bottom
+            scroll.requestLayout()
+            scroll.post { currentFocus?.let { f -> f.requestRectangleOnScreen(android.graphics.Rect(0, 0, f.width, f.height)) } }
             insets
         }
-        setContentView(scroll)
+        setContentView(frame)
 
         col.addView(TextView(this).apply { text = getString(R.string.app_name); textSize = 26f; setTypeface(typeface, Typeface.BOLD) })
         col.addView(TextView(this).apply {

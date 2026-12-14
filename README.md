@@ -41,6 +41,7 @@ If you write in both English and Banglish, you probably switch keyboards all day
 | Swipe across letters | Glide-type a word (English or Bangla) |
 | Swipe the **space bar** ← / → | Switch English ⇄ বাংলা |
 | **Hold** space, then slide | Move the cursor |
+| Tap **🌐** (right of space) | Switch to another keyboard app |
 | Long-press **C / V / X / A** | Copy / paste / cut / select all |
 | Long-press **Enter** | Emoji panel |
 | Swipe left from **⌫** | Delete whole words |

@@ -22,8 +22,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // Bump versionCode for every APK you hand out; Android only updates to a higher one.
-        versionCode = 1
-        versionName = "0.1-alpha"
+        versionCode = 2
+        versionName = "0.2-alpha"
     }
 
     signingConfigs {
@@ -59,7 +59,11 @@ android {
 kotlin { jvmToolchain(17) }
 
 dependencies {
-    // Deliberately no AndroidX/Compose: the keyboard is plain Views drawn on a Canvas.
+    // The keyboard itself is plain Views drawn on a Canvas (no Compose). The one AndroidX piece is
+    // autofill: it styles password-manager suggestions (Samsung Pass, Google) shown inside the
+    // keyboard. Without inline support Samsung Pass opens its own popup, which steals focus and
+    // stops the keyboard from appearing.
+    implementation("androidx.autofill:autofill:1.1.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }

@@ -25,9 +25,9 @@ object EmojiData {
         private set
 
     private val ICONS = mapOf(
-        "Smileys & Emotion" to "😀", "People & Body" to "👋", "Animals & Nature" to "🐻",
+        "Smileys & Emotion" to "😀", "Love" to "❤️", "People & Body" to "👋", "Animals & Nature" to "🐻",
         "Food & Drink" to "🍔", "Travel & Places" to "🚗", "Activities" to "⚽",
-        "Objects" to "💡", "Symbols" to "❤️", "Flags" to "🏁",
+        "Objects" to "💡", "Symbols" to "🔣", "Flags" to "🏁",
     )
 
     fun load(context: Context) {
@@ -307,9 +307,22 @@ class EmojiView(context: Context, private val listener: Listener) : View(context
     }
 
     private fun commit(e: String) {
-        listener.onEmoji(e)
         recents.remove(e); recents.add(0, e)
         while (recents.size > 32) recents.removeAt(recents.size - 1)
+        listener.onEmoji(e) // saves recents, so it must see the updated list
+        refreshRecents()
+    }
+
+    /** Rebuild the recents row in place; if it grows by a row, shift the scroll so nothing jumps. */
+    private fun refreshRecents() {
+        if (sectionItems.isEmpty() || width == 0) return
+        val oldRows = (sectionItems[0].size + cols - 1) / cols
+        sectionItems = listOf(recents.map { Emoji(it, emptyList()) }) + sectionItems.drop(1)
+        val newRows = (sectionItems[0].size + cols - 1) / cols
+        val wasBelowRecents = scrollY2 >= oldRows * cell
+        rebuildRows()
+        if (wasBelowRecents) { scrollY2 += (newRows - oldRows) * cell; clampScroll() }
+        invalidate()
     }
 
     override fun onDetachedFromWindow() {

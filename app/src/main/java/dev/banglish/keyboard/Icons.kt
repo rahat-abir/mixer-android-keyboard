@@ -36,18 +36,23 @@ class Icons {
         if (state == 2) c.drawLine(cx - s * 0.3f, cy + s * 0.58f, cx + s * 0.3f, cy + s * 0.58f, stroke)
     }
 
+    /** Samsung-style backspace: a left-pointing tag with rounded corners and a centred ×. */
     fun delete(c: Canvas, cx: Float, cy: Float, s: Float) {
+        val w = s * 0.62f; val h = s * 0.36f; val r = s * 0.08f
+        val left = cx - w; val body = cx - w * 0.45f; val right = cx + w
         path.reset()
-        path.moveTo(cx - s * 0.6f, cy)
-        path.lineTo(cx - s * 0.25f, cy - s * 0.38f)
-        path.lineTo(cx + s * 0.6f, cy - s * 0.38f)
-        path.lineTo(cx + s * 0.6f, cy + s * 0.38f)
-        path.lineTo(cx - s * 0.25f, cy + s * 0.38f)
+        path.moveTo(left, cy)
+        path.lineTo(body, cy - h)
+        path.lineTo(right - r, cy - h)
+        path.quadTo(right, cy - h, right, cy - h + r)
+        path.lineTo(right, cy + h - r)
+        path.quadTo(right, cy + h, right - r, cy + h)
+        path.lineTo(body, cy + h)
         path.close()
         c.drawPath(path, stroke)
-        val x0 = cx + s * 0.02f; val d = s * 0.15f
-        c.drawLine(x0 + d, cy - d, x0 + d * 3, cy + d, stroke)
-        c.drawLine(x0 + d * 3, cy - d, x0 + d, cy + d, stroke)
+        val xc = (body + right) / 2f + s * 0.02f; val d = h * 0.42f
+        c.drawLine(xc - d, cy - d, xc + d, cy + d, stroke)
+        c.drawLine(xc + d, cy - d, xc - d, cy + d, stroke)
     }
 
     fun enter(c: Canvas, cx: Float, cy: Float, s: Float) {

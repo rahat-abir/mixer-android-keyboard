@@ -10,6 +10,8 @@ object Codes {
     const val SYMBOLS2 = -6
     const val EMOJI = -7
     const val LANG = -8
+    /** Globe: switch to another keyboard app (Android's keyboard picker). */
+    const val SWITCH_IME = -9
     const val SPACE = 32
 }
 
@@ -122,12 +124,13 @@ object Layouts {
             else -> sym(",", "! ? ; : ' \" -")
         }
         val period = if (url || email) sym(".", ".com .net .org .bd ? ! :") else sym(".", "? ! , ' \" : ; - … ।")
-        // Samsung-style: mode key, comma, wide space (swipe it to switch language), period, enter.
-        // Emoji lives in the strip above the keys.
+        // Samsung-style: mode key, comma, wide space (swipe it to switch language), globe to switch
+        // keyboard apps, period, enter. Emoji lives in the strip above the keys (and long-press Enter).
         return Row(
             listOf(
                 modeKey, comma,
-                Key(Codes.SPACE, " ", 5f, text = " "),
+                Key(Codes.SPACE, " ", 4f, text = " "),
+                Key(Codes.SWITCH_IME, "🌐"),
                 period,
                 Key(Codes.ENTER, "⏎", 1.5f),
             )
@@ -153,29 +156,39 @@ object Layouts {
         '1' -> "¹ ½ ⅓ ¼"; '2' -> "² ⅔"; '3' -> "³ ¾"; '0' -> "° ∅"; else -> ""
     }
 
+    /** Number row shared by both symbol pages (short, like the letters page). */
+    private fun digitRow() = Row("1234567890".map { sym(it.toString(), numberPopup(it)) }, short = true)
+
+    /** Samsung Keyboard symbols, page 1/2. Long-press $ for ৳ and other currencies. */
     fun symbols(email: Boolean = false, url: Boolean = false): Keyboard = Keyboard(
         SYMBOLS, listOf(
-            Row("1234567890".map { sym(it.toString(), numberPopup(it)) }),
+            digitRow(),
             Row(listOf(
-                sym("@"), sym("#"), sym("৳", "$ € £ ₹ ¥ ¢"), sym("_"), sym("&"), sym("-", "– — ·"),
-                sym("+", "±"), sym("(", "< [ {"), sym(")", "> ] }"), sym("/", "\\ |"),
+                sym("+", "±"), sym("×"), sym("÷"), sym("=", "≠ ≈ ∞"), sym("/", "\\ |"),
+                sym("_"), sym("<", "‹ « ≤"), sym(">", "› » ≥"), sym("[", "{"), sym("]", "}"),
+            )),
+            Row(listOf(
+                sym("!", "¡"), sym("@"), sym("#", "№"), sym("$", "৳ € £ ¥ ₹ ¢ ₩"), sym("%", "‰"),
+                sym("^"), sym("&"), sym("*", "★ † ‡"), sym("("), sym(")"),
             )),
             Row(
-                listOf(Key(Codes.SYMBOLS2, "=\\<", 1.5f)) +
-                    listOf(sym("*", "★ †"), sym("\"", "“ ” « »"), sym("'", "‘ ’ ‹ ›"), sym(":"), sym(";"), sym("!", "¡"), sym("?", "¿")) +
+                listOf(Key(Codes.SYMBOLS2, "1/2", 1.5f)) +
+                    listOf(sym("-", "– — · •"), sym("'", "‘ ’ ‚ ‹ ›"), sym("\"", "“ ” „ « »"), sym(":"), sym(";"), sym(","), sym("?", "¿")) +
                     Key(Codes.DELETE, "⌫", 1.5f)
             ),
             bottomRow(Key(Codes.ALPHA, "ABC", 1.5f), email, url),
         )
     )
 
+    /** Samsung Keyboard symbols, page 2/2. */
     fun symbols2(email: Boolean = false, url: Boolean = false): Keyboard = Keyboard(
         SYMBOLS2, listOf(
-            Row("~ ` | • √ π ÷ × ¶ ∆".split(' ').map { sym(it) }),
-            Row("£ € $ ¢ ^ ° = { } \\".split(' ').map { sym(it) }),
+            digitRow(),
+            Row("` ~ \\ | { } € £ ¥ ₩".split(' ').map { sym(it, if (it == "₩") "৳ $ ₹ ¢" else "") }),
+            Row("° • ○ ● □ ■ ♤ ♡ ◇ ♧".split(' ').map { sym(it, when (it) { "♡" -> "♥ ❤"; "♤" -> "♠"; "◇" -> "◆"; "♧" -> "♣"; else -> "" }) }),
             Row(
-                listOf(Key(Codes.SYMBOLS, "?123", 1.5f)) +
-                    "% © ® ™ ✓ [ ]".split(' ').map { sym(it) } +
+                listOf(Key(Codes.SYMBOLS, "2/2", 1.5f)) +
+                    "☆ ▪ ¤ 《 》 ¡ ¿".split(' ').map { sym(it, if (it == "☆") "★" else "") } +
                     Key(Codes.DELETE, "⌫", 1.5f)
             ),
             bottomRow(Key(Codes.ALPHA, "ABC", 1.5f), email, url),

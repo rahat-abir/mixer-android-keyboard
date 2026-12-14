@@ -99,11 +99,20 @@ console.log("  english words:", kept.length, "of", words.length);
 const emojiLines = fs.readFileSync(path.join(dataDir, "emoji-test.txt"), "utf8").split("\n");
 const groups = []; // {name, items: [{e, name, tones:[]}]}
 let group = null;
+let subgroup = "";
 const byName = new Map();
+// "Love" tab: the heart and affection-face subgroups plus kisses, couples and romantic objects.
+const love = { name: "Love", items: [] };
+const LOVE_SUBGROUPS = new Set(["face-affection", "heart"]);
+const LOVE_NAMES = new Set(["kiss mark", "love letter", "heart hands", "love-you gesture", "kiss", "couple with heart",
+  "bouquet", "rose", "wilted flower", "ring", "gem stone", "cat with heart-eyes", "kissing cat", "smiling face with hearts",
+  "face blowing a kiss", "heart decoration", "teddy bear", "wrapped gift", "chocolate bar", "candle", "sparkles"]);
 const TONE = /: (light|medium-light|medium|medium-dark|dark) skin tone$/;
 for (const line of emojiLines) {
   const g = line.match(/^# group: (.*)$/);
   if (g) { group = { name: g[1].trim(), items: [] }; if (group.name !== "Component") groups.push(group); continue; }
+  const sg = line.match(/^# subgroup: (.*)$/);
+  if (sg) { subgroup = sg[1].trim(); continue; }
   const m = line.match(/^([0-9A-F ]+?)\s*;\s*fully-qualified\s*#\s*(\S+)\s+E[\d.]+\s+(.*)$/);
   if (!m || !group || group.name === "Component") continue;
   const e = m[1].trim().split(/\s+/).map(h => String.fromCodePoint(parseInt(h, 16))).join("");
@@ -114,7 +123,10 @@ for (const line of emojiLines) {
   const item = { e, name, tones: [] };
   byName.set(name, item);
   group.items.push(item);
+  if (LOVE_SUBGROUPS.has(subgroup) || LOVE_NAMES.has(name)) love.items.push(item);
 }
+// Love goes right after Smileys.
+groups.splice(groups.findIndex(g => g.name === "Smileys & Emotion") + 1, 0, love);
 let em = "";
 for (const g of groups) {
   em += "@" + g.name + "\n";
